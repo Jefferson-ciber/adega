@@ -14,7 +14,7 @@ export default defineConfig({
         description: 'Frente de Caixa, Estoque e Gestão Financeira Offline-First',
         theme_color: '#0D0D0F',
         background_color: '#0D0D0F',
-        display: 'standalone',
+        display: 'fullscreen',
         orientation: 'any',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
