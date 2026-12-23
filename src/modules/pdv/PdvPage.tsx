@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search, Trash2, Printer } from 'lucide-react';
 import { localDb } from '../../core/db';
 import { sincronizarFila } from '../../core/syncEngine';
@@ -21,9 +21,19 @@ export function PdvPage({ loja, perfil }: Props) {
   const [recebido, setRecebido] = useState<number>(0);
   const [ultimaVenda, setUltimaVenda] = useState<{ venda: Venda; itens: ItemVenda[] } | null>(null);
 
+  // Controle de navegação por teclado
+  const [indiceSelecionado, setIndiceSelecionado] = useState(0);
+  const buscaInputRef = useRef<HTMLInputElement>(null);
+  const formaSelectRef = useRef<HTMLSelectElement>(null);
+
   useEffect(() => {
     localDb.produtos.where('loja_id').equals(loja.id).toArray().then(setProdutos);
   }, [loja.id]);
+
+  // Sempre que a busca mudar, volta o destaque para o primeiro produto
+  useEffect(() => {
+    setIndiceSelecionado(0);
+  }, [busca]);
 
   const filtrados = produtos.filter(
     (p) =>
@@ -91,6 +101,7 @@ export function PdvPage({ loja, perfil }: Props) {
     setCarrinho([]);
     setDesconto(0);
     setRecebido(0);
+    buscaInputRef.current?.focus();
 
     if (navigator.onLine) {
       sincronizarFila(loja.id);
@@ -98,27 +109,90 @@ export function PdvPage({ loja, perfil }: Props) {
     setTimeout(() => window.print(), 200);
   };
 
+  // Navegação por teclado dentro do campo de busca (setas + Enter + Esc)
+  const handleBuscaKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setBusca('');
+      setIndiceSelecionado(0);
+      return;
+    }
+
+    if (filtrados.length === 0) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      setIndiceSelecionado((prev) => (prev + 1) % filtrados.length);
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setIndiceSelecionado((prev) => (prev === 0 ? filtrados.length - 1 : prev - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const codigoMatch = filtrados.find(
+        (p) => p.codigo_barras && p.codigo_barras.trim() === busca.trim()
+      );
+      const produtoAlvo = codigoMatch || filtrados[indiceSelecionado];
+
+      if (produtoAlvo) {
+        adicionar(produtoAlvo);
+        setBusca('');
+        setIndiceSelecionado(0);
+        buscaInputRef.current?.focus();
+      }
+    }
+  };
+
+  // Atalhos globais de balcão (F2, F4, F9 / Ctrl+Enter)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        buscaInputRef.current?.focus();
+        buscaInputRef.current?.select();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        formaSelectRef.current?.focus();
+      } else if (e.key === 'F9' || (e.ctrlKey && e.key === 'Enter')) {
+        e.preventDefault();
+        if (carrinho.length > 0) {
+          finalizarVenda();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [carrinho, desconto, forma, recebido, loja.id, perfil.id]);
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="lg:col-span-2 space-y-4">
         <div className="relative">
           <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
           <input
+            ref={buscaInputRef}
             type="text"
             autoFocus
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar produto por nome ou código de barras..."
+            onKeyDown={handleBuscaKeyDown}
+            placeholder="Buscar produto por nome ou código de barras... (F2)"
             className="w-full bg-[#16161A] border border-zinc-800 rounded-xl pl-10 pr-4 py-2.5 text-sm outline-none focus:border-pink-500"
           />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {filtrados.map((p) => (
+          {filtrados.map((p, index) => (
             <button
               key={p.id}
-              onClick={() => adicionar(p)}
-              className="text-left bg-[#16161A] border border-zinc-800 hover:border-pink-500/60 p-3 rounded-xl transition"
+              onClick={() => {
+                adicionar(p);
+                buscaInputRef.current?.focus();
+              }}
+              className={`text-left bg-[#16161A] border p-3 rounded-xl transition ${
+                index === indiceSelecionado
+                  ? 'border-pink-500 bg-pink-500/10 ring-1 ring-pink-500'
+                  : 'border-zinc-800 hover:border-pink-500/60'
+              }`}
             >
               <p className="text-sm font-medium truncate">{p.nome}</p>
               <p className="text-xs text-zinc-400">{p.categoria}</p>
@@ -168,8 +242,9 @@ export function PdvPage({ loja, perfil }: Props) {
               />
             </label>
             <label>
-              Pagamento
+              Pagamento (F4)
               <select
+                ref={formaSelectRef}
                 value={forma}
                 onChange={(e) => setForma(e.target.value as FormaPagamento)}
                 className="w-full mt-1 bg-[#0D0D0F] border border-zinc-700 rounded px-2 py-1.5"
@@ -206,7 +281,7 @@ export function PdvPage({ loja, perfil }: Props) {
             className="w-full py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40"
             style={{ backgroundColor: 'var(--cor-destaque)' }}
           >
-            <Printer className="w-4 h-4" /> Finalizar e Imprimir
+            <Printer className="w-4 h-4" /> Finalizar e Imprimir (F9)
           </button>
         </div>
       </div>
