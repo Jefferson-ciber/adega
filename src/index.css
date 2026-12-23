@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cor-destaque: #E94D7C;
+}
+
+body {
+  background-color: #0D0D0F;
+  color: #FFFFFF;
+}
+
+@media print {
+  body * { visibility: hidden; }
+  #cupom-termico, #cupom-termico * { visibility: visible; }
+  #cupom-termico {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    padding: 4mm;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    font-family: monospace;
+    font-size: 12px;
+  }
+}
